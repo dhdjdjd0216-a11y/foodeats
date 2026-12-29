@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>푸드이츠 업무도구</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+</head>
+<body class="locked">
+  <!-- 로그인 화면 -->
+  <div id="auth" class="auth">
+    <div class="auth-card">
+      <div class="brand">🌱 푸드이츠<span>쿠팡 업무도구</span></div>
+      <div id="auth-body"><p class="auth-msg">불러오는 중…</p></div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <!-- 좌측 메뉴 -->
+    <aside class="sidebar">
+      <div class="brand">🌱 푸드이츠<span>쿠팡 업무도구</span></div>
+      <nav class="nav">
+        <div class="nav-group">
+          <div class="nav-title">발주</div>
+          <button class="nav-btn" data-tab="orders">발주서 나누기</button>
+          <button class="nav-btn" data-tab="suppliers">발주처 지정</button>
+          <button class="nav-btn" data-tab="invoice">송장 입력</button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-title">판매</div>
+          <button class="nav-btn" data-tab="sales">판매·순이익</button>
+          <button class="nav-btn" data-tab="ledger">장부</button>
+          <button class="nav-btn" data-tab="settle">발주처 정산</button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-title">설정</div>
+          <button class="nav-btn" data-tab="settings">상품·원가 설정</button>
+          <button class="nav-btn" data-tab="backup">개인 링크·백업</button>
+          <button class="nav-btn admin-only" data-tab="members" hidden>회원 관리</button>
+        </div>
+      </nav>
+      <div id="user-box" class="user-box" hidden>
+        <div class="who"></div>
+        <div id="sync-status" class="sync"></div>
+        <button id="logout-btn" class="btn ghost sm">로그아웃</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <!-- 발주서 나누기 -->
+      <section id="tab-orders" class="panel">
+        <h1>발주서 나누기</h1>
+        <p class="hint">쿠팡 Wing에서 받은 <b>상품준비중 엑셀</b>을 넣으면 품목과 옵션을 자동으로 읽어요.
+          옵션을 발주처 칸으로 끌어다 놓으면 발주서가 나뉘어요. 엑셀은 이 컴퓨터 안에서만 처리돼요.</p>
+        <label class="drop" id="drop-orders">
+          <input type="file" accept=".xlsx,.xls,.csv" id="file-orders" hidden />
+          <strong>📂 엑셀 파일을 여기로 끌어다 놓거나 클릭해서 선택</strong>
+          <span>상품준비중 엑셀 (.xlsx)</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="auto-dl" />
+          <span>엑셀을 넣었을 때 모든 옵션이 발주처에 연결돼 있으면 <b>발주처별 파일을 바로 받기</b></span>
+        </label>
+        <div id="folder-row" class="folder-row"></div>
+        <div id="orders-result"></div>
+
+        <div class="card order-log-card">
+          <h2>📅 날짜별 발주서 기록</h2>
+          <p class="hint small">엑셀을 넣을 때마다 그 날짜로 저장돼요. 지난 발주서를 다시 불러오거나 발주처별 파일을 다시 받을 수 있어요. (최근 60일 보관)</p>
+          <div id="order-log"></div>
+        </div>
+      </section>
+
+      <!-- 송장 입력 -->
+      <section id="tab-invoice" class="panel">
+        <h1>송장 입력</h1>
+        <p class="hint">업체에서 <b>송장번호를 채워 보낸 발주서</b>를 넣으면, 원래 쿠팡 딜리버리(상품준비중) 파일의 주문과 짝지어
+          <b>택배사 · 운송장번호가 채워진 쿠팡 송장 업로드 파일</b>을 만들어 줘요. 쿠팡 Wing에 그대로 올리면 돼요.</p>
+        <div class="card">
+          <h2>1. 원래 딜리버리 파일 고르기</h2>
+          <div id="inv-source"></div>
+        </div>
+        <div class="card">
+          <h2>2. 업체에서 받은 송장 파일 넣기</h2>
+          <label class="drop small" id="drop-inv">
+            <input type="file" accept=".xlsx,.xls,.csv,.htm,.html" id="file-inv" multiple hidden />
+            <strong>📂 송장 파일 넣기 (여러 업체 파일을 한꺼번에 넣어도 돼요)</strong>
+            <span>주문번호가 있으면 주문번호로, 없으면 수취인 이름 + 연락처(또는 주소)로 짝을 찾아요</span>
+          </label>
+          <label class="field narrow">택배사 칸이 비어 있으면 쓸 택배사
+            <select id="inv-courier"></select>
+          </label>
+          <div id="inv-files"></div>
+        </div>
+        <div class="card">
+          <h2>3. 결과 확인 · 쿠팡 업로드 파일 받기</h2>
+          <div id="inv-result"></div>
+        </div>
+      </section>
+
+      <!-- 발주처 지정 -->
+      <section id="tab-suppliers" class="panel">
+        <h1>발주처 지정</h1>
+        <p class="hint">지금까지 들어온 모든 옵션이에요. 옵션(또는 상품 이름)을 발주처 칸으로 <b>끌어다 놓으세요</b>.
+          끌기가 어려우면 옵션을 한 번 누르고 옮길 칸을 누르면 돼요. 발주처 이름은 칸 제목을 눌러 바로 고칠 수 있어요.<br />
+          각 칸의 <b>＋ 기본 발주서 양식 넣기</b>에 거래처 엑셀 양식을 넣으면, 발주서가 그 양식 그대로 만들어져요.</p>
+        <div id="supplier-board"></div>
+      </section>
+
+      <!-- 판매·순이익 -->
+      <section id="tab-sales" class="panel">
+        <h1>판매·순이익</h1>
+        <div class="grid2">
+          <div class="card">
+            <h2>판매 넣기</h2>
+            <label class="field">날짜
+              <input type="date" id="sales-date" />
+            </label>
+            <label class="drop small" id="drop-sales">
+              <input type="file" accept=".xlsx,.xls,.csv" id="file-sales" hidden />
+              <strong>📂 상품준비중 엑셀 넣기</strong>
+              <span>위에서 고른 날짜에 저장돼요 (다시 넣으면 덮어써요)</span>
+            </label>
+            <label class="field">이날 광고비 (부가세 별도, 원)
+              <div class="inline">
+                <input type="number" id="ad-cost" min="0" step="100" placeholder="0" />
+                <button id="save-ad" class="btn">광고비 저장</button>
+              </div>
+              <span id="ad-vat" class="hint small ad-vat"></span>
+            </label>
+          </div>
+          <div class="card">
+            <div class="cal-head">
+              <button id="cal-prev" class="btn ghost" aria-label="이전 달">◀</button>
+              <strong id="cal-title"></strong>
+              <button id="cal-next" class="btn ghost" aria-label="다음 달">▶</button>
+            </div>
+            <div id="calendar" class="calendar"></div>
+            <div id="month-summary" class="month-summary"></div>
+          </div>
+        </div>
+        <div class="card costform-card">
+          <h2>📋 상품 원가 양식 넣기</h2>
+          <p class="hint small">개당 순수익이 들어 있는 원가 양식 엑셀(예: 마진 계산기)을 넣으면, <b>상품명 + kg·옵션</b>으로 위 날짜에 올린 상품준비중 엑셀의 상품과 짝을 찾아요.
+            확인 후 <b>적용</b>을 누르면 개당 순수익·원가가 들어가고 아래 순수익이 바로 계산돼요.</p>
+          <label class="drop small" id="drop-costform">
+            <input type="file" accept=".xlsx,.xls" id="file-costform" hidden />
+            <strong>📂 상품 원가 양식 넣기</strong>
+            <span>상품명 · 옵션(또는 kg) · 원가(도매가) · 판매가 · 순수익 칸을 찾아 읽어요</span>
+          </label>
+          <div id="costform-review"></div>
+        </div>
+        <div class="card" id="day-detail"></div>
+      </section>
+
+      <!-- 장부 -->
+      <section id="tab-ledger" class="panel">
+        <div class="cal-head ledger-head">
+          <button id="ledger-prev" class="btn ghost" aria-label="이전 달">◀</button>
+          <h1 id="ledger-title">장부</h1>
+          <button id="ledger-next" class="btn ghost" aria-label="다음 달">▶</button>
+        </div>
+        <p class="hint">마진 계산기의 장부 시트와 같은 모양이에요. 흰 칸은 직접 입력하고, 나머지는 자동으로 계산돼요.
+          <b>판매 순수익</b>은 판매·순이익에 넣은 엑셀로 자동 계산되고(회색 글씨), 직접 적으면 그 값이 우선이에요.</p>
+
+        <div class="kpis" id="ledger-summary"></div>
+
+        <div class="card ledger-cal">
+          <div id="ledger-calendar" class="calendar"></div>
+          <div id="ledger-day" class="ledger-day"></div>
+        </div>
+
+        <div class="card">
+          <div class="table-top">
+            <div class="inline">
+              <label class="field mini">빈박비 (건당)<input type="number" id="bin-fee" step="100" /></label>
+              <label class="field mini">리뷰비 (건당)<input type="number" id="review-fee" step="100" /></label>
+            </div>
+            <label class="drop mini" id="drop-ledger">
+              <input type="file" accept=".xlsx,.xls" id="file-ledger" hidden />
+              <strong>📊 마진 계산기 장부 불러오기</strong>
+              <span>'11월 장부' 시트의 날짜별 값을 가져와요</span>
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table class="data ledger">
+              <thead>
+                <tr>
+                  <th>날짜</th><th>광고비<br /><small>부가세 별도</small></th><th class="r">광고비<br />부가세</th>
+                  <th>빈박<br /><small>건수</small></th><th class="r">빈박비</th><th class="r">리뷰비</th>
+                  <th class="r">쿠팡<br />빈박수수료</th><th>커피쿠폰<br />비용</th><th>문자충전<br />비용</th><th class="r">마케팅<br />총액</th>
+                  <th>판매 순수익</th><th class="r">최종 순수익</th>
+                  <th>빈박 상품</th><th>상품 단가</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-body"></tbody>
+              <tfoot id="ledger-foot"></tfoot>
+            </table>
+          </div>
+          <p class="hint small">광고비 부가세 = 광고비 × 10% · 빈박비 = 건수 × 빈박비 · 리뷰비 = 건수 × 리뷰비 · 쿠팡 빈박수수료 = 상품 단가 × 건수 × 쿠팡 수수료(12%)<br />
+            마케팅 총액 = 광고비 + 부가세 + 빈박비 + 리뷰비 + 쿠팡 빈박수수료 + 커피쿠폰 비용 + 문자충전 비용 · 최종 순수익 = 판매 순수익 − 마케팅 총액<br />
+            <b>주말 규칙:</b> 토·일요일 마케팅비는 그날 빼지 않고 다음 월요일에 합산해요. 예) 11/16(월) 최종 순수익 = 11/16 판매 순수익 − (11/14 토 + 11/15 일 + 11/16 월 마케팅 총액)</p>
+        </div>
+      </section>
+
+      <!-- 발주처 정산 -->
+      <section id="tab-settle" class="panel">
+        <div class="cal-head ledger-head">
+          <button id="settle-prev" class="btn ghost" aria-label="이전 달">◀</button>
+          <h1 id="settle-title">발주처 정산</h1>
+          <button id="settle-next" class="btn ghost" aria-label="다음 달">▶</button>
+          <button id="settle-dl" class="btn settle-dl">📥 정산표 엑셀 받기</button>
+        </div>
+        <p class="hint">한 달 동안 발주처마다 <b>몇 개를, 얼마어치(원가 기준)</b> 발주했는지 모아 보여 줘요.
+          업체가 보낸 <b>청구 금액</b>을 적으면 차이가 바로 나오고, 결제했으면 체크해 두세요.</p>
+        <div class="kpis" id="settle-summary"></div>
+        <div class="card" id="settle-body"></div>
+      </section>
+
+      <!-- 상품·원가 설정 -->
+      <section id="tab-settings" class="panel">
+        <h1>상품·원가 설정</h1>
+        <p class="hint">옵션마다 <b>판매가 · 원가 · 개당 순이익</b>이 들어가요. 마진 계산기 엑셀을 넣으면 자동으로 찾아서 채워 줘요. 직접 고쳐도 바로 저장돼요.<br />금액은 <b>날짜별로</b> 저장돼요. 이미 넣은 판매 기록은 그날 금액 그대로 남아요.</p>
+
+        <div class="card">
+          <h2>📊 마진 계산기 불러오기</h2>
+          <label class="drop small" id="drop-margin">
+            <input type="file" accept=".xlsx,.xls" id="file-margin" hidden />
+            <strong>📂 마진 계산기 엑셀을 끌어다 놓거나 클릭해서 선택</strong>
+            <span>1번 시트에서 판매가 = F열, 원가 = E열(도매가), 순이익 = L열(순수익)을 가져와요</span>
+          </label>
+          <div id="margin-review"></div>
+        </div>
+
+        <div class="card">
+          <label class="field narrow">쿠팡 판매수수료 (%)
+            <input type="number" id="fee-rate" step="0.1" min="0" />
+          </label>
+          <p class="hint small">하루 순이익 = Σ (개당 순이익 × 판매 수량) − 광고비 × 1.1 (부가세)<br />
+            개당 순이익이 비어 있는 옵션은 판매가 − 수수료 − 원가로 계산해요.</p>
+        </div>
+        <div class="card">
+          <div class="table-top">
+            <span id="product-count" class="hint"></span>
+            <input type="search" id="product-filter" placeholder="상품·옵션·발주처 검색" />
+          </div>
+          <div id="rate-bar" class="rate-bar">
+            <div class="rate-top">
+              <b>📅 언제 금액을 고칠까요?</b>
+              <div class="rate-modes">
+                <button data-rate-mode="open">이 날짜부터 계속</button>
+                <button data-rate-mode="event">🏷️ 행사 기간만 (골드박스 등)</button>
+              </div>
+              <label><span id="rate-from-label">적용 시작</span> <input type="date" id="rate-from" /></label>
+              <label id="rate-to-wrap" hidden><span>행사 끝</span> <input type="date" id="rate-to" /></label>
+            </div>
+            <p id="rate-help" class="hint small"></p>
+            <div id="rate-events" class="rate-events"></div>
+          </div>
+          <div id="rate-apply"></div>
+          <div id="bulk-bar" class="bulk-bar off">
+            <div class="bulk-head"><b id="bulk-count">선택한 옵션 0개</b>
+              <span class="hint small">체크한 옵션에 한 번에 적용돼요 · Shift 누르고 체크하면 사이 옵션이 모두 선택돼요</span>
+              <button class="link sm" data-bulk="clear">선택 해제</button></div>
+            <div class="bulk-items">
+              <div class="bulk-item"><select id="bulk-sid"></select><button class="btn sm" data-bulk="sid">발주처 일괄 적용</button></div>
+              <div class="bulk-item"><input type="number" id="bulk-price" placeholder="판매가" step="10" /><button class="btn sm" data-bulk="price">판매가 일괄 적용</button></div>
+              <div class="bulk-item"><input type="number" id="bulk-cost" placeholder="원가 (도매가)" step="10" /><button class="btn sm" data-bulk="cost">원가 일괄 적용</button></div>
+              <div class="bulk-item"><input type="number" id="bulk-profit" placeholder="개당 순이익" step="10" /><button class="btn sm" data-bulk="profit">순이익 일괄 적용</button></div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data settings">
+              <thead>
+                <tr><th class="chk"><input type="checkbox" id="chk-all" title="보이는 옵션 모두 선택" /></th><th>상품명</th><th>옵션</th><th>발주처</th><th>판매가<br /><small>마진표 F열</small></th><th>원가 (도매가)<br /><small>마진표 E열</small></th><th>개당 순이익<br /><small>마진표 L열</small></th><th></th></tr>
+              </thead>
+              <tbody id="product-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 회원 관리 (관리자만) -->
+      <section id="tab-members" class="panel">
+        <h1>회원 관리</h1>
+        <p class="hint">회원가입한 직원이 여기에 나와요. <b>승인</b>을 눌러야 사이트를 쓸 수 있어요. 관리자는 다른 회원을 승인·관리할 수 있어요.</p>
+        <div class="card" id="members-list"></div>
+      </section>
+
+      <!-- 백업 -->
+      <section id="tab-backup" class="panel">
+        <h1>개인 링크·백업</h1>
+        <div class="card" id="link-box"></div>
+        <div class="card">
+          <p class="hint">발주처, 원가, 판매 기록은 <b>이 컴퓨터의 이 브라우저</b>에만 저장돼요.
+            다른 컴퓨터로 옮기거나 혹시 모를 상황에 대비해 가끔 백업해 두세요.</p>
+          <div class="inline">
+            <button id="export-btn" class="btn">💾 백업 파일 받기</button>
+            <label class="btn ghost">📥 백업 불러오기
+              <input type="file" id="import-file" accept=".json" hidden />
+            </label>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 발주처 양식 설정 창 -->
+  <dialog id="tpl-dialog"></dialog>
+  <input type="file" id="tpl-file" accept=".xlsx,.xls,.csv" hidden />
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="script.js"></script>
+  <script src="config.js"></script>
+  <script src="cloud.js"></script>
+  <script src="personal.js"></script>
+  <script src="invoice.js"></script>
+  <script src="settle.js"></script>
+</body>
+</html>
